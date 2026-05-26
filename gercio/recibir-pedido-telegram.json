@@ -1,0 +1,302 @@
+{
+  "name": "Recibir Pedido - Telegram",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "order",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "e6dc961a-c053-4f19-81ac-b7d7930002ee",
+      "name": "Webhook Order",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "order-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generar order_id único\nconst input = $input.first().json.body;\nconst timestamp = Date.now();\nconst random = Math.floor(Math.random() * 1000);\nconst orderId = `ORD-${timestamp}-${random}`;\n\n// Formatear timestamp en hora de Argentina\nconst now = new Date();\nconst argTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));\nconst dateStr = argTime.toLocaleDateString('es-AR');\nconst timeStr = argTime.toLocaleTimeString('es-AR', { \n  hour: '2-digit', \n  minute: '2-digit',\n  hour12: false \n});\nconst readableTimestamp = `${dateStr} ${timeStr}`;\n\nreturn [{\n  json: {\n    order_id: orderId,\n    table_id: input.tableNumber,\n    session_id: input.session_id,\n    items: input.items,  // ← Dejar como array, NO hacer JSON.stringify\n    total: input.total,\n    status: 'Pendiente',\n    notes: input.notes || '',\n    timestamp: readableTimestamp,\n    payment_status: input.payment_method === 'cash' ? 'cash_pending' : 'pending',\n    payment_method: input.payment_method || null\n  }\n}];\n"
+      },
+      "id": "f1052b88-c6e3-4d00-a079-4e225a0b75b0",
+      "name": "Generate Order ID",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "orders",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "order_id",
+              "fieldValue": "={{ $json.order_id }}"
+            },
+            {
+              "fieldId": "table_id",
+              "fieldValue": "={{ $json.table_id }}"
+            },
+            {
+              "fieldId": "session_id",
+              "fieldValue": "={{ $json.session_id }}"
+            },
+            {
+              "fieldId": "items",
+              "fieldValue": "={{ $json.items }}"
+            },
+            {
+              "fieldId": "total",
+              "fieldValue": "={{ $json.total }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "id": "e04260cd-6799-461e-a48a-7b28d41b88cb",
+      "name": "Save to Supabase",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        400,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "mode": "list",
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "cachedResultName": "Reporting/Dashboard"
+        },
+        "sheetName": {
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Orders_Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Generate Order ID').first().json.timestamp }}",
+            "order_id": "={{ $('Generate Order ID').first().json.order_id }}",
+            "table_id": "={{ $('Generate Order ID').first().json.table_id }}",
+            "session_id": "={{ $('Generate Order ID').first().json.session_id }}",
+            "items": "={{ $('Generate Order ID').first().json.items.map(i => `${i.name} x${i.quantity} ($${i.price})`).join(', ') }}",
+            "total": "={{ $('Generate Order ID').first().json.total }}",
+            "status": "={{ $('Generate Order ID').first().json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "table_id",
+              "displayName": "table_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "items",
+              "displayName": "items",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "total",
+              "displayName": "total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "f6b11a69-4139-480b-b380-3045da112aec",
+      "name": "Log to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        592,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"order_id\": \"{{ $('Generate Order ID').first().json.order_id }}\",\n  \"status\": \"received\",\n  \"estimated_time\": \"15-20 minutos\",\n  \"message\": \"¡Pedido recibido! Le llegará a su mesa a la brevedad\"\n}",
+        "options": {}
+      },
+      "id": "507d7676-f026-4b3d-887c-80229f8a1b5b",
+      "name": "Respond to Framer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1168,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID_AQUI",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        976,
+        0
+      ],
+      "id": "e52a8c50-392f-4bae-b179-245ee05da011",
+      "name": "Send a text message",
+      "webhookId": "d2d58336-fafb-4678-8c2f-060dc50d7c9b"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formatear mensaje de Telegram\nconst orderData = $('Generate Order ID').first().json;\n\nconst itemsList = orderData.items.map(item => \n  `• ${item.name} x${item.quantity} — $${item.price.toLocaleString('es-AR')}`\n).join('\\n');\n\n// Hora de Argentina\nconst now = new Date();\nconst argTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));\nconst timeStr = argTime.toLocaleTimeString('es-AR', { \n  hour: '2-digit', \n  minute: '2-digit',\n  hour12: false \n});\n\nconst message = `🔔 *NUEVO PEDIDO*\\n\\n*Mesa:* ${orderData.table_id}\\n*Pedido:* \\`${orderData.order_id}\\`\\n\\n*Items:*\\n${itemsList}\\n\\n*Total:* $${orderData.total.toLocaleString('es-AR')}\\n${orderData.notes ? `\\n📝 *Notas:* ${orderData.notes}\\n` : ''}\\n⏱️ ${timeStr}`;\n\nreturn [{\n  json: {\n    message: message\n  }\n}];"
+      },
+      "id": "296fcb16-4789-4906-8a1c-e03ed843ea5c",
+      "name": "Format Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        784,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Order": {
+      "main": [
+        [
+          {
+            "node": "Generate Order ID",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Order ID": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Log to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Respond to Framer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "name": "Send Order Ticket Email",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "send-ticket",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "c41cc226-788f-4626-a4ab-4aba8444273d",
+      "name": "Webhook Send Ticket",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "04ec7482-6edf-4205-9308-81111f0ce4e6"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generar HTML del ticket\nconst input = $input.first().json.body;\n\nconst orderId = input.order_id;\nconst items = input.items;\nconst total = input.total;\nconst tableId = input.table_id;\nconst customerEmail = input.email;\nconst paymentStatus = input.payment_status || 'pending';\nconst timestamp = new Date().toLocaleString('es-AR', { \n  timeZone: 'America/Argentina/Buenos_Aires',\n  year: 'numeric', month: 'long', day: 'numeric',\n  hour: '2-digit', minute: '2-digit'\n});\n\n// Estados de pago aceptados\nconst isPaid = ['approved', 'cash', 'efectivo', 'paid', 'pago'].includes(paymentStatus.toLowerCase());\nconst isCash = ['cash', 'efectivo'].includes(paymentStatus.toLowerCase());\n\n// Filas de items\nconst itemsHtml = items.map(item => `\n  <tr>\n    <td style=\"padding:10px 8px;border-bottom:1px solid #eee;font-size:15px;color:#111827;\">${item.name}</td>\n    <td style=\"padding:10px 8px;border-bottom:1px solid #eee;text-align:center;font-size:15px;color:#374151;white-space:nowrap;\">${item.quantity}</td>\n    <td style=\"padding:10px 8px;border-bottom:1px solid #eee;text-align:right;font-size:15px;color:#374151;white-space:nowrap;\">$${item.price.toLocaleString('es-AR')}</td>\n    <td style=\"padding:10px 8px;border-bottom:1px solid #eee;text-align:right;font-weight:bold;font-size:15px;color:#111827;white-space:nowrap;\">$${(item.price * item.quantity).toLocaleString('es-AR')}</td>\n  </tr>\n`).join('');\n\nlet statusColor, statusIcon, statusText;\nif (isCash) {\n  statusColor = '#6366f1'; statusIcon = '💵'; statusText = 'Pago en efectivo';\n} else if (isPaid) {\n  statusColor = '#10b981'; statusIcon = '✓'; statusText = 'Pagado';\n} else {\n  statusColor = '#f59e0b'; statusIcon = '⏳'; statusText = 'Pendiente';\n}\n\nconst footerMsg = isCash\n  ? '💵 Pagaste en efectivo. ¡Gracias! Tu pedido está en camino.'\n  : isPaid\n    ? '✓ Tu pago fue confirmado. Tu pedido llegará en breve.'\n    : '⏳ Tu pedido fue enviado a la cocina. Podés pagar en efectivo al mozo cuando llegue.';\n\nconst footerBg    = isPaid ? '#d1fae5' : '#fef3c7';\nconst footerBorder = isPaid ? '#10b981' : '#f59e0b';\nconst footerText  = isPaid ? '#065f46' : '#92400e';\n\nconst htmlContent = `<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n  <meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n</head>\n<body style=\"margin:0;padding:0;background-color:#f3f4f6;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;\">\n\n<table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background-color:#f3f4f6;padding:20px 0;\">\n  <tr><td align=\"center\">\n\n    <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"max-width:600px;background:#ffffff;border-radius:10px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,0.1);\">\n\n      <!-- Header -->\n      <tr>\n        <td style=\"background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);padding:32px 24px;text-align:center;\">\n          <p style=\"margin:0;font-size:32px;\">🍽️</p>\n          <h1 style=\"color:white;margin:8px 0 4px 0;font-size:24px;font-weight:700;\">Tu Pedido</h1>\n          <p style=\"color:rgba(255,255,255,0.85);margin:0;font-size:14px;\">Gracias por tu compra</p>\n        </td>\n      </tr>\n\n      <!-- Info del pedido -->\n      <tr>\n        <td style=\"padding:24px 20px 0 20px;\">\n          <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:#f9fafb;border-radius:8px;\">\n            <tr><td style=\"padding:16px;\">\n              <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\">\n                <tr>\n                  <td style=\"color:#6b7280;font-size:14px;padding-bottom:10px;\">Pedido</td>\n                  <td style=\"color:#111827;font-weight:600;font-size:14px;text-align:right;padding-bottom:10px;\">#${orderId}</td>\n                </tr>\n                <tr>\n                  <td style=\"color:#6b7280;font-size:14px;padding-bottom:10px;\">Mesa</td>\n                  <td style=\"color:#111827;font-weight:600;font-size:14px;text-align:right;padding-bottom:10px;\">${tableId}</td>\n                </tr>\n                <tr>\n                  <td style=\"color:#6b7280;font-size:14px;padding-bottom:10px;\">Fecha</td>\n                  <td style=\"color:#111827;font-weight:600;font-size:13px;text-align:right;padding-bottom:10px;\">${timestamp}</td>\n                </tr>\n                <tr>\n                  <td style=\"color:#6b7280;font-size:14px;padding-bottom:4px;\">Estado</td>\n                  <td style=\"text-align:right;padding-bottom:4px;\">\n                    <span style=\"background:${statusColor};color:white;padding:4px 12px;border-radius:20px;font-size:13px;font-weight:600;\">${statusIcon} ${statusText}</span>\n                  </td>\n                </tr>\n              </table>\n            </td></tr>\n          </table>\n        </td>\n      </tr>\n\n      <!-- Items -->\n      <tr>\n        <td style=\"padding:24px 20px 0 20px;\">\n          <h2 style=\"margin:0 0 12px 0;font-size:17px;color:#111827;\">Detalle del pedido</h2>\n          <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"border-collapse:collapse;\">\n            <thead>\n              <tr style=\"background:#f9fafb;\">\n                <th style=\"padding:10px 8px;text-align:left;font-size:13px;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb;\">Producto</th>\n                <th style=\"padding:10px 8px;text-align:center;font-size:13px;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb;white-space:nowrap;\">Cant.</th>\n                <th style=\"padding:10px 8px;text-align:right;font-size:13px;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb;white-space:nowrap;\">Precio</th>\n                <th style=\"padding:10px 8px;text-align:right;font-size:13px;color:#6b7280;font-weight:600;border-bottom:2px solid #e5e7eb;white-space:nowrap;\">Subtotal</th>\n              </tr>\n            </thead>\n            <tbody>${itemsHtml}</tbody>\n            <tfoot>\n              <tr>\n                <td colspan=\"3\" style=\"padding:16px 8px 8px;text-align:right;font-size:16px;font-weight:700;color:#111827;\">TOTAL</td>\n                <td style=\"padding:16px 8px 8px;text-align:right;font-size:20px;font-weight:700;color:#667eea;white-space:nowrap;\">$${total.toLocaleString('es-AR')}</td>\n              </tr>\n            </tfoot>\n          </table>\n        </td>\n      </tr>\n\n      <!-- Mensaje de estado -->\n      <tr>\n        <td style=\"padding:20px 20px 0 20px;\">\n          <table width=\"100%\" cellpadding=\"0\" cellspacing=\"0\" border=\"0\" style=\"background:${footerBg};border-left:4px solid ${footerBorder};border-radius:6px;\">\n            <tr><td style=\"padding:14px 16px;color:${footerText};font-size:14px;line-height:1.5;\">${footerMsg}</td></tr>\n          </table>\n        </td>\n      </tr>\n\n      <!-- Footer -->\n      <tr>\n        <td style=\"background:#f9fafb;padding:20px;text-align:center;border-top:1px solid #e5e7eb;margin-top:24px;\">\n          <p style=\"margin:0;color:#6b7280;font-size:14px;\">¡Que disfrutes tu comida! 🎉</p>\n          <p style=\"margin:6px 0 0 0;color:#9ca3af;font-size:12px;\">Este es un email automático, por favor no respondas.</p>\n        </td>\n      </tr>\n\n    </table>\n  </td></tr>\n</table>\n\n</body>\n</html>`;\n\nreturn [{\n  json: {\n    to: customerEmail,\n    subject: `Ticket de tu pedido #${orderId}`,\n    html: htmlContent,\n    order_id: orderId,\n    customer_email: customerEmail\n  }\n}];"
+      },
+      "id": "de13ab1b-ff43-46ab-9c52-4a36997f4a39",
+      "name": "Generate Ticket HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"message\": \"Ticket enviado a {{ $('Generate Ticket HTML').first().json.customer_email }}\",\n  \"order_id\": \"{{ $('Generate Ticket HTML').first().json.order_id }}\"\n}",
+        "options": {}
+      },
+      "id": "59edf7ff-e5a2-48b9-9a3d-e24fc4eb1a95",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        656,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $json.to }}",
+        "subject": "={{ $json.subject }}",
+        "message": "={{ $json.html }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        432,
+        0
+      ],
+      "id": "73612791-2a60-4100-862d-3e23cc49fbc5",
+      "name": "Send a message",
+      "webhookId": "a8c6b7b3-9770-4b8b-b665-60f362ad6c18"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generar HTML del ticket\nconst input = $input.first().json.body;\n\nconst orderId = input.order_id;\nconst items = input.items;\nconst total = input.total;\nconst tableId = input.table_id;\nconst customerEmail = input.email;\nconst paymentStatus = input.payment_status || 'pending';\nconst timestamp = new Date().toLocaleString('es-AR', { \n  timeZone: 'America/Argentina/Buenos_Aires',\n  year: 'numeric',\n  month: 'long',\n  day: 'numeric',\n  hour: '2-digit',\n  minute: '2-digit'\n});\n\n// Generar filas de items\nconst itemsHtml = items.map(item => `\n  <tr>\n    <td style=\"padding: 8px; border-bottom: 1px solid #eee;\">${item.name}</td>\n    <td style=\"padding: 8px; border-bottom: 1px solid #eee; text-align: center;\">${item.quantity}</td>\n    <td style=\"padding: 8px; border-bottom: 1px solid #eee; text-align: right;\">$${item.price.toLocaleString('es-AR')}</td>\n    <td style=\"padding: 8px; border-bottom: 1px solid #eee; text-align: right; font-weight: bold;\">$${(item.price * item.quantity).toLocaleString('es-AR')}</td>\n  </tr>\n`).join('');\n\nconst statusBadge = paymentStatus === 'approved' \n  ? '<span style=\"background: #10b981; color: white; padding: 4px 12px; border-radius: 4px; font-size: 14px;\">✓ Pagado</span>'\n  : '<span style=\"background: #f59e0b; color: white; padding: 4px 12px; border-radius: 4px; font-size: 14px;\">⏳ Pendiente</span>';\n\nconst htmlContent = `\n<!DOCTYPE html>\n<html>\n<head>\n  <meta charset=\"UTF-8\">\n  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n</head>\n<body style=\"margin: 0; padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #f9fafb;\">\n  <div style=\"max-width: 600px; margin: 0 auto; background: white; border-radius: 8px; overflow: hidden; box-shadow: 0 2px 8px rgba(0,0,0,0.1);\">\n    \n    <!-- Header -->\n    <div style=\"background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); padding: 30px 20px; text-align: center;\">\n      <h1 style=\"color: white; margin: 0; font-size: 28px;\">🍽️ Tu Pedido</h1>\n      <p style=\"color: rgba(255,255,255,0.9); margin: 8px 0 0 0;\">Gracias por tu compra</p>\n    </div>\n    \n    <!-- Order Info -->\n    <div style=\"padding: 30px 20px;\">\n      <div style=\"background: #f3f4f6; padding: 16px; border-radius: 6px; margin-bottom: 24px;\">\n        <div style=\"display: flex; justify-content: space-between; margin-bottom: 8px;\">\n          <span style=\"color: #6b7280; font-size: 14px;\">Pedido:</span>\n          <span style=\"font-weight: 600; color: #111827;\">${orderId}</span>\n        </div>\n        <div style=\"display: flex; justify-content: space-between; margin-bottom: 8px;\">\n          <span style=\"color: #6b7280; font-size: 14px;\">Mesa:</span>\n          <span style=\"font-weight: 600; color: #111827;\">${tableId}</span>\n        </div>\n        <div style=\"display: flex; justify-content: space-between; margin-bottom: 8px;\">\n          <span style=\"color: #6b7280; font-size: 14px;\">Fecha:</span>\n          <span style=\"font-weight: 600; color: #111827;\">${timestamp}</span>\n        </div>\n        <div style=\"display: flex; justify-content: space-between;\">\n          <span style=\"color: #6b7280; font-size: 14px;\">Estado:</span>\n          ${statusBadge}\n        </div>\n      </div>\n      \n      <!-- Items Table -->\n      <h2 style=\"color: #111827; font-size: 18px; margin: 0 0 16px 0;\">Detalle del pedido</h2>\n      <table style=\"width: 100%; border-collapse: collapse;\">\n        <thead>\n          <tr style=\"background: #f9fafb;\">\n            <th style=\"padding: 12px 8px; text-align: left; font-size: 14px; color: #6b7280; font-weight: 600;\">Producto</th>\n            <th style=\"padding: 12px 8px; text-align: center; font-size: 14px; color: #6b7280; font-weight: 600;\">Cant.</th>\n            <th style=\"padding: 12px 8px; text-align: right; font-size: 14px; color: #6b7280; font-weight: 600;\">Precio</th>\n            <th style=\"padding: 12px 8px; text-align: right; font-size: 14px; color: #6b7280; font-weight: 600;\">Subtotal</th>\n          </tr>\n        </thead>\n        <tbody>\n          ${itemsHtml}\n        </tbody>\n        <tfoot>\n          <tr>\n            <td colspan=\"3\" style=\"padding: 16px 8px 8px 8px; text-align: right; font-size: 18px; font-weight: bold; color: #111827;\">TOTAL:</td>\n            <td style=\"padding: 16px 8px 8px 8px; text-align: right; font-size: 20px; font-weight: bold; color: #667eea;\">$${total.toLocaleString('es-AR')}</td>\n          </tr>\n        </tfoot>\n      </table>\n      \n      <!-- Footer Message -->\n      <div style=\"margin-top: 30px; padding: 20px; background: #fef3c7; border-left: 4px solid #f59e0b; border-radius: 4px;\">\n        <p style=\"margin: 0; color: #92400e; font-size: 14px;\">\n          ${paymentStatus === 'approved' \n            ? '✓ Tu pago fue confirmado. Tu pedido llegará en breve.' \n            : '⏳ Tu pedido fue enviado a la cocina. Podés pagar en efectivo al mozo cuando llegue.'}\n        </p>\n      </div>\n    </div>\n    \n    <!-- Footer -->\n    <div style=\"background: #f9fafb; padding: 20px; text-align: center; border-top: 1px solid #e5e7eb;\">\n      <p style=\"margin: 0; color: #6b7280; font-size: 14px;\">¡Que disfrutes tu comida! 🎉</p>\n      <p style=\"margin: 8px 0 0 0; color: #9ca3af; font-size: 12px;\">Este es un email automático, por favor no respondas.</p>\n    </div>\n    \n  </div>\n</body>\n</html>\n`;\n\nreturn [{\n  json: {\n    to: customerEmail,\n    subject: `Ticket de tu pedido ${orderId}`,\n    html: htmlContent,\n    order_id: orderId,\n    customer_email: customerEmail\n  }\n}];"
+      },
+      "id": "8144f735-1760-4000-8bda-dfbb098a0ca1",
+      "name": "Generate Ticket HTML1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        -176
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Send Ticket": {
+      "main": [
+        [
+          {
+            "node": "Generate Ticket HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Ticket HTML": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

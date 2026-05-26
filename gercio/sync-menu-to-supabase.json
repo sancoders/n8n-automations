@@ -1,0 +1,386 @@
+{
+  "name": "Sync Menu to Supabase - Schedule",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {}
+          ]
+        }
+      },
+      "id": "45963dc5-7bb2-48f0-81cf-9b50114a85ba",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "menu_items",
+        "filterType": "string",
+        "filterString": "id=not.is.null"
+      },
+      "id": "c637e110-99eb-438a-86de-e80a2b6fe6da",
+      "name": "Clear Menu",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        1216
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "menu_items",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "name",
+              "fieldValue": "={{ $json.name }}"
+            },
+            {
+              "fieldId": "description",
+              "fieldValue": "={{ $json.description }}"
+            },
+            {
+              "fieldId": "ingredients",
+              "fieldValue": "={{ $json.ingredients }}"
+            },
+            {
+              "fieldId": "allergens",
+              "fieldValue": "={{ $json.allergens }}"
+            },
+            {
+              "fieldId": "price",
+              "fieldValue": "={{ $json.price }}"
+            },
+            {
+              "fieldId": "category",
+              "fieldValue": "={{ $json.category }}"
+            },
+            {
+              "fieldId": "available",
+              "fieldValue": "={{ $json.available }}"
+            },
+            {
+              "fieldId": "tags",
+              "fieldValue": "={{ $json.tags }}"
+            },
+            {
+              "fieldId": "image_url",
+              "fieldValue": "={{ $json.image_url }}"
+            }
+          ]
+        }
+      },
+      "id": "f470e484-b39b-4cb5-804a-110c0fa8ef47",
+      "name": "Insert Menu",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "daily_notes",
+        "filterType": "string",
+        "filterString": "id=not.is.null"
+      },
+      "id": "31443e54-8652-40d5-9e29-443a8db4e849",
+      "name": "Clear Avisos",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        1408
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "daily_notes",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "date",
+              "fieldValue": "={{ $json.date }}"
+            },
+            {
+              "fieldId": "message",
+              "fieldValue": "={{ $json.message }}"
+            },
+            {
+              "fieldId": "type",
+              "fieldValue": "={{ $json.type }}"
+            }
+          ]
+        }
+      },
+      "id": "a4703740-20f3-4a12-82a9-a6ac7cb87e2d",
+      "name": "Insert Avisos",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "tableId": "faqs",
+        "filterType": "string",
+        "filterString": "id=not.is.null"
+      },
+      "id": "fc1819e6-7996-4ac0-800b-638f310702f5",
+      "name": "Clear FAQs",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1600,
+        1616
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "list",
+          "value": "1Efju8RPdLFYFPh7ERnL48jfk1EBUV1Rk3swMsoA3NLE",
+          "cachedResultName": "Menu + Avisos"
+        },
+        "sheetName": {
+          "mode": "list",
+          "value": "gid=0",
+          "cachedResultName": "Menu"
+        },
+        "options": {}
+      },
+      "id": "141b4833-68f6-44bc-9458-3629c8db77ea",
+      "name": "Get Menu2",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst normalized = items.map(item => {\n  const json = item.json;\n  \n  if (json.name === 'name' || !json.name) {\n    return null;\n  }\n  \n  return {\n    name: json.name,\n    description: json.description || '',\n    ingredients: json.ingredients || '',\n    allergens: json.allergens || '',\n    price: parseFloat(json.price) || 0,\n    category: json.category || 'General',\n    available: json.available === 'TRUE' || json.available === true,\n    tags: json.tags || '',\n    image_url: json.image || ''\n  };\n}).filter(item => item !== null);\n\nreturn normalized.map(item => ({ json: item }));"
+      },
+      "id": "1e8876af-d6c6-4336-a61c-138888cf787c",
+      "name": "Normalize Menu2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        1328
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "list",
+          "value": "1Efju8RPdLFYFPh7ERnL48jfk1EBUV1Rk3swMsoA3NLE",
+          "cachedResultName": "Menu + Avisos"
+        },
+        "sheetName": {
+          "mode": "list",
+          "value": "1281587472",
+          "cachedResultName": "Avisos del dia"
+        },
+        "options": {}
+      },
+      "id": "f2373fdd-b0c4-4e2e-b274-2494374b2d0b",
+      "name": "Get Avisos2",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst normalized = items.map(item => {\n  const json = item.json;\n  \n  if (json.date === 'date' || !json.date) {\n    return null;\n  }\n  \n  return {\n    date: json.date,\n    message: json.message || '',\n    type: json.type || 'info'\n  };\n}).filter(item => item !== null);\n\nreturn normalized.map(item => ({ json: item }));"
+      },
+      "id": "d78fec0d-03a5-4616-93a2-394a1c4520bd",
+      "name": "Normalize Avisos2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        1520
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "mode": "list",
+          "value": "1Efju8RPdLFYFPh7ERnL48jfk1EBUV1Rk3swMsoA3NLE",
+          "cachedResultName": "Menu + Avisos"
+        },
+        "sheetName": {
+          "mode": "list",
+          "value": "1490424887",
+          "cachedResultName": "FAQs"
+        },
+        "options": {}
+      },
+      "id": "8c7e7551-426b-479f-98c3-14438ce35bdc",
+      "name": "Get FAQs1",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1200,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\n\nconst normalized = items.map(item => {\n  const json = item.json;\n  \n  if (json.question === 'question' || !json.question) {\n    return null;\n  }\n  \n  return {\n    question: json.question,\n    answer: json.answer || '',\n    category: json.category || 'general'\n  };\n}).filter(item => item !== null);\n\nreturn normalized.map(item => ({ json: item }));"
+      },
+      "id": "1fa4547e-7455-4a75-a29c-c928c3789cef",
+      "name": "Normalize FAQs2",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1408,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "faqs",
+        "dataToSend": "autoMapInputData"
+      },
+      "id": "0cddc930-a91b-414c-90bc-0e931ca89020",
+      "name": "Insert FAQs2",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1808,
+        1728
+      ]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Menu2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Avisos2",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get FAQs1",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Clear Menu",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Clear Avisos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Clear FAQs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Menu2": {
+      "main": [
+        [
+          {
+            "node": "Normalize Menu2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Menu2": {
+      "main": [
+        [
+          {
+            "node": "Insert Menu",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Avisos2": {
+      "main": [
+        [
+          {
+            "node": "Normalize Avisos2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Avisos2": {
+      "main": [
+        [
+          {
+            "node": "Insert Avisos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get FAQs1": {
+      "main": [
+        [
+          {
+            "node": "Normalize FAQs2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize FAQs2": {
+      "main": [
+        [
+          {
+            "node": "Insert FAQs2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "timezone": "America/Argentina/Buenos_Aires",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

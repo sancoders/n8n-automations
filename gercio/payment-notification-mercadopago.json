@@ -1,0 +1,373 @@
+{
+  "name": "Payment Notification - Mercado Pago",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "payment-notification",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "db98a19c-5b7e-4fdf-8f18-bec71635cb48",
+      "name": "Webhook Payment Notification",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -848,
+        0
+      ],
+      "webhookId": "payment-notification-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parsear notificación de MP\nconst notification = $input.first().json.body;\n\n// MP envía diferentes tipos de notificaciones\nconst type = notification.type;\nconst paymentId = notification.data?.id;\n\n// Solo procesar notificaciones de pago\nif (type !== 'payment' || !paymentId) {\n  return [];\n}\n\nreturn [{\n  json: {\n    payment_id: paymentId,\n    notification_type: type\n  }\n}];"
+      },
+      "id": "1bbd92bd-d145-4f6c-9bd9-a2c7521bed5d",
+      "name": "Parse Notification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -656,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://api.mercadopago.com/v1/payments/{{ $json.payment_id }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "Bearer TU_ACCESS_TOKEN_AQUI"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "abce03f9-e16c-4dc0-ba25-66188fabb08d",
+      "name": "Get Payment Details",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -448,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Procesar detalles del pago\nconst payment = $input.first().json;\n\nconst status = payment.status;\nconst orderId = payment.external_reference;\nconst paymentId = payment.id;\nconst amount = payment.transaction_amount;\nconst paymentMethod = payment.payment_method_id;\nconst payerEmail = payment.payer?.email;\n\n// Mapear status de MP a nuestro sistema\nlet orderStatus = 'pending';\nif (status === 'approved') {\n  orderStatus = 'paid';\n} else if (status === 'rejected') {\n  orderStatus = 'payment_failed';\n} else if (status === 'in_process') {\n  orderStatus = 'payment_pending';\n}\n\nreturn [{\n  json: {\n    order_id: orderId,\n    payment_id: paymentId,\n    status: orderStatus,\n    amount: amount,\n    payment_method: paymentMethod,\n    payer_email: payerEmail,\n    mp_status: status,\n    processed_at: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "0098dea7-d0ab-415f-8f06-8ed7dcad2542",
+      "name": "Process Payment Data",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -256,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "orders",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            },
+            {
+              "fieldId": "payment_id",
+              "fieldValue": "={{ $json.payment_id }}"
+            },
+            {
+              "fieldId": "payment_method",
+              "fieldValue": "={{ $json.payment_method }}"
+            },
+            {
+              "fieldId": "paid_at",
+              "fieldValue": "={{ $json.processed_at }}"
+            }
+          ]
+        }
+      },
+      "id": "1b97c8ee-be2b-4e88-b522-46fa181390dd",
+      "name": "Update Order in Supabase",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        96,
+        -304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Reporting/Dashboard",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 884835094,
+          "mode": "list",
+          "cachedResultName": "Payments_Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=884835094"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Process Payment Data').first().json.processed_at }}",
+            "order_id": "={{ $('Process Payment Data').first().json.order_id }}",
+            "payment_id": "={{ $('Process Payment Data').first().json.payment_id }}",
+            "status": "={{ $('Process Payment Data').first().json.status }}",
+            "amount": "={{ $('Process Payment Data').first().json.amount }}",
+            "method": "={{ $('Process Payment Data').first().json.payment_method }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "preference_id",
+              "displayName": "preference_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "order_id",
+              "displayName": "order_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payment_id",
+              "displayName": "payment_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "amount",
+              "displayName": "amount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "method",
+              "displayName": "method",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "9ef02fa6-0a68-4d55-a1ef-7fb1f31f95df",
+      "name": "Log Payment to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        96,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $('Process Payment Data').first().json.status }}",
+              "value2": "paid"
+            }
+          ]
+        }
+      },
+      "id": "7f7e68c2-962f-4c89-b5b7-0f277b77b311",
+      "name": "If Payment Approved",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID_AQUI",
+        "text": "=💰 *PAGO RECIBIDO*\n\n*Pedido:* {{ $('Process Payment Data').first().json.order_id }}\n*Monto:* ${{ $('Process Payment Data').first().json.amount }}\n*Método:* {{ $('Process Payment Data').first().json.payment_method }}\n\n✅ Pago aprobado",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "5de72677-4828-4809-a58d-8ab1906e156d",
+      "name": "Notify Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        240,
+        48
+      ],
+      "webhookId": "cd85d543-4341-4941-b54b-2cc992a8bb4e"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"ok\"\n}",
+        "options": {}
+      },
+      "id": "f1972b78-d121-4817-bbda-0407876cebd0",
+      "name": "Respond to MP",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        400,
+        -128
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Payment Notification": {
+      "main": [
+        [
+          {
+            "node": "Parse Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Notification": {
+      "main": [
+        [
+          {
+            "node": "Get Payment Details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Payment Details": {
+      "main": [
+        [
+          {
+            "node": "Process Payment Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Payment Data": {
+      "main": [
+        [
+          {
+            "node": "Update Order in Supabase",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Log Payment to Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If Payment Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Order in Supabase": {
+      "main": [
+        [
+          {
+            "node": "Respond to MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Payment to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Respond to MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If Payment Approved": {
+      "main": [
+        [
+          {
+            "node": "Notify Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Telegram": {
+      "main": [
+        [
+          {
+            "node": "Respond to MP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

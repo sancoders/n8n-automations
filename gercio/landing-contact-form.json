@@ -1,0 +1,112 @@
+{
+  "name": "Gercio Landing - Contact Form",
+  "nodes": [
+    {
+      "id": "webhook-1",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {
+        "path": "gercio-contact",
+        "httpMethod": "POST",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "code-1",
+      "name": "Build Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const b = $input.item.json.body || $input.item.json;\nconst name = b.name || '(sin nombre)';\nconst restaurant = b.restaurant || '(sin restaurante)';\nconst email = b.email || '(sin email)';\nconst phone = b.phone || '(sin teléfono)';\nconst billing = b.billing || '(no especificado)';\nconst ts = new Date().toISOString();\n\nconst subject = `Nueva solicitud de demo — ${restaurant}`;\nconst html = `\n<div style=\"font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px\">\n  <h2 style=\"color:#1a56db;border-bottom:2px solid #1a56db;padding-bottom:10px\">Nueva solicitud de demo · gercio.site</h2>\n  <table style=\"width:100%;border-collapse:collapse;margin-top:20px\">\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold;width:30%\">Nombre</td><td style=\"padding:10px\">${name}</td></tr>\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold\">Restaurante</td><td style=\"padding:10px\">${restaurant}</td></tr>\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold\">Email</td><td style=\"padding:10px\"><a href=\"mailto:${email}\">${email}</a></td></tr>\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold\">Teléfono</td><td style=\"padding:10px\">${phone}</td></tr>\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold\">Facturación</td><td style=\"padding:10px\">${billing}</td></tr>\n    <tr><td style=\"padding:10px;background:#f3f4f6;font-weight:bold\">Fecha</td><td style=\"padding:10px\">${ts}</td></tr>\n  </table>\n  <p style=\"color:#6b7280;font-size:12px;margin-top:20px\">Enviado desde el formulario de gercio.site</p>\n</div>`;\n\nconst text = `Nueva solicitud de demo - gercio.site\nNombre: ${name}\nRestaurante: ${restaurant}\nEmail: ${email}\nTelefono: ${phone}\nFacturacion: ${billing}\nFecha: ${ts}`;\n\nreturn { json: { subject, html, text, name, restaurant, email, phone, billing } };"
+      }
+    },
+    {
+      "id": "email-1",
+      "name": "Send Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "fromEmail": "your-email@example.com",
+        "toEmail": "your-email@example.com",
+        "ccEmail": "",
+        "bccEmail": "your-email@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {
+          "replyTo": "={{ $('Build Email').item.json.email }}"
+        }
+      }
+    },
+    {
+      "id": "respond-1",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}"
+      }
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Build Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Email": {
+      "main": [
+        [
+          {
+            "node": "Send Email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send Email": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  }
+}

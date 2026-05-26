@@ -1,0 +1,104 @@
+{
+  "name": "Update Order Status",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "update-order-status",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9e3c5427-ad64-46c1-9b4b-3b34c6e3c883",
+      "name": "Webhook Update Status",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        144,
+        144
+      ],
+      "webhookId": "update-order-status"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"success\": true,\n  \"order_id\": \"{{ $('Webhook Update Status').first().json.body.order_id }}\",\n  \"new_status\": \"{{ $('Webhook Update Status').first().json.body.status }}\",\n  \"message\": \"Estado actualizado correctamente\"\n}",
+        "options": {}
+      },
+      "id": "0f6d038f-9315-41de-8656-f883465c7c40",
+      "name": "Respond Success",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        544,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "orders",
+        "matchType": "allFilters",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "order_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.order_id }}"
+            },
+            {
+              "keyName": "table_id",
+              "condition": "eq",
+              "keyValue": "={{ $json.body.mesa }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.body.estado }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        352,
+        144
+      ],
+      "id": "6a470528-fe87-40bb-82e8-7aeec68e4269",
+      "name": "Update a row",
+      "alwaysOutputData": true
+    }
+  ],
+  "connections": {
+    "Webhook Update Status": {
+      "main": [
+        [
+          {
+            "node": "Update a row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update a row": {
+      "main": [
+        [
+          {
+            "node": "Respond Success",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  }
+}

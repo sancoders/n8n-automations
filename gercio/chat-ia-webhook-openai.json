@@ -1,0 +1,446 @@
+{
+  "name": "Chat IA Webhook - OpenAI",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "fbb37d05-d4ef-4efc-81e0-3d1daf78ae0f",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -464,
+        64
+      ],
+      "webhookId": "chat-webhook"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "menu_items",
+        "returnAll": true
+      },
+      "id": "ab5c7d1e-525b-423a-bde5-0b8dd7bcf5b2",
+      "name": "Get Menu Items",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        -80
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "daily_notes",
+        "returnAll": true
+      },
+      "id": "19f6d9c8-359d-443e-8271-cf1d01cdf7a2",
+      "name": "Get Daily Notes",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "faqs",
+        "returnAll": true
+      },
+      "id": "2c6f5246-5d46-420a-b73f-597c188b3e1f",
+      "name": "Get FAQs",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -208,
+        224
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Armar contexto para OpenAI después del Merge\nconst webhookData = $('Webhook').first().json.body;\nconst question = webhookData.question;\nconst sessionId = webhookData.session_id;\nconst tableId = webhookData.table_id;\n\n// Después del Merge, todos los datos vienen juntos\nconst allData = $input.all();\n\n// Separar por source (de qué nodo vinieron)\nconst menuItems = allData.filter(item => {\n  // Los items del menú tienen 'name', 'price', etc\n  return item.json.name && item.json.price;\n});\n\nconst dailyNotes = allData.filter(item => {\n  // Los avisos tienen 'date' y 'message'\n  return item.json.date && item.json.message;\n});\n\nconst faqs = allData.filter(item => {\n  // Los FAQs tienen 'question' y 'answer'\n  return item.json.question && item.json.answer;\n});\n\nconst systemPrompt = `Sos el asistente virtual del restaurante.\n\nMENÚ DISPONIBLE:\n${menuItems.length > 0 ? menuItems.map(item => `- ${item.json.name} ($${item.json.price}): ${item.json.description}\n  Ingredientes: ${item.json.ingredients}\n  Alérgenos: ${item.json.allergens || 'ninguno'}\n  Disponible: ${item.json.available ? 'Sí' : 'No'}`).join('\\n\\n') : 'No hay menú cargado'}\n\nAVISOS DE HOY:\n${dailyNotes.length > 0 ? dailyNotes.map(n => `- ${n.json.message}`).join('\\n') : 'No hay avisos'}\n\nPREGUNTAS FRECUENTES:\n${faqs.length > 0 ? faqs.map(f => `P: ${f.json.question}\\nR: ${f.json.answer}`).join('\\n\\n') : 'No hay FAQs'}\n\nREGLAS:\n1. Respondé SOLO con información del contexto\n2. Sé conciso (máximo 4 oraciones)\n3. Incluí precios si mencionás platos\n4. Si no sabés algo con certeza: \"Te consigo esa info, ¿llamo al mozo?\"\n5. Respondé en JSON: {\"answer\": \"...\", \"confidence\": 0.95, \"call_waiter\": false}`;\n\nreturn [{\n  json: {\n    systemPrompt,\n    question,\n    sessionId,\n    tableId\n  }\n}];"
+      },
+      "id": "c099ed17-805b-4cc7-964b-6a1c7341dc60",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parsear respuesta de OpenAI\nconst openaiResponse = $input.first().json;\nconst buildPromptData = $('Build Prompt').first().json;\n\n// OpenAI ya parsea el JSON automáticamente\nconst aiData = openaiResponse.output[0].content[0].text;\n\nconst aiAnswer = aiData.answer || \"No se pudo generar respuesta\";\nconst confidence = aiData.confidence || 0.95;\nconst callWaiter = aiData.call_waiter || false;\n\n// Timestamp Argentina\nconst now = new Date();\nconst argTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));\nconst dateStr = argTime.toLocaleDateString('es-AR');\nconst timeStr = argTime.toLocaleTimeString('es-AR', { \n  hour: '2-digit', \n  minute: '2-digit',\n  hour12: false \n});\nconst timestamp = `${dateStr} ${timeStr}`;\n\nreturn [{\n  json: {\n    answer: aiAnswer,\n    confidence: confidence,\n    call_waiter: callWaiter,\n    question: buildPromptData.question,\n    session_id: buildPromptData.sessionId,\n    table_id: buildPromptData.tableId,\n    timestamp: timestamp\n  }\n}];"
+      },
+      "id": "056a8ba4-dd36-4acf-a352-dac85b0f9e9b",
+      "name": "Parse Response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        832,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "chat_logs",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "session_id",
+              "fieldValue": "={{ $json.session_id }}"
+            },
+            {
+              "fieldId": "table_id",
+              "fieldValue": "={{ $json.table_id }}"
+            },
+            {
+              "fieldId": "question",
+              "fieldValue": "={{ $json.question }}"
+            },
+            {
+              "fieldId": "answer",
+              "fieldValue": "={{ $json.answer }}"
+            },
+            {
+              "fieldId": "confidence",
+              "fieldValue": "={{ $json.confidence }}"
+            },
+            {
+              "fieldId": "called_waiter",
+              "fieldValue": "={{ $json.call_waiter }}"
+            }
+          ]
+        }
+      },
+      "id": "8c91066a-fcba-40a0-b8c8-ed9d14c5a432",
+      "name": "Save to Chat Logs",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"output\": \"{{ $json.answer }}\",\n  \"confidence\": {{ $json.confidence }},\n  \"call_waiter\": {{ $json.called_waiter }}\n}",
+        "options": {}
+      },
+      "id": "bb5e1a74-16b3-4547-84f8-27f0e770ad7a",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1472,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=Sos el asistente virtual del restaurante.\n\nMENÚ DISPONIBLE:\n{{ $('Get Menu Items').all().map(i => `- ${i.json.name} ($${i.json.price}): ${i.json.description}\\n  Ingredientes: ${i.json.ingredients}\\n  Alérgenos: ${i.json.allergens || 'ninguno'}`).join('\\n\\n') }}\n\nAVISOS DE HOY:\n{{ $('Get Daily Notes').all().map(n => `- ${n.json.message}`).join('\\n') }}\n\nFAQS:\n{{ $('Get FAQs').all().map(f => `P: ${f.json.question}\\nR: ${f.json.answer}`).join('\\n\\n') }}\n\nREGLAS:\n1. Respondé SOLO con info del contexto\n2. Sé conciso (máximo 4 oraciones)\n3. Incluí precios si mencionás platos\n4. NO inventes información\n5. Respondé en formato JSON: {\"answer\": \"...\", \"confidence\": 0.95, \"call_waiter\": false}"
+            },
+            {
+              "content": "={{ $('Webhook').first().json.body.message }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "maxTokens": 500,
+          "textFormat": {
+            "textOptions": {
+              "type": "json_object"
+            }
+          },
+          "temperature": 0.3
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        496,
+        48
+      ],
+      "id": "0a14ae02-f49b-4e70-b189-03dbaf9cce13",
+      "name": "Message a model"
+    },
+    {
+      "parameters": {
+        "mode": "chooseBranch",
+        "numberInputs": 3,
+        "output": "empty"
+      },
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.2,
+      "position": [
+        64,
+        48
+      ],
+      "id": "230b9acc-12fd-47cd-8ff2-4ebd9c268868",
+      "name": "Merge",
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Reporting/Dashboard",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1535239556,
+          "mode": "list",
+          "cachedResultName": "Chat_Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=1535239556"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "session_id": "={{ $('Parse Response').item.json.session_id }}",
+            "question": "={{ $('Parse Response').item.json.question }}",
+            "answer": "={{ $('Parse Response').item.json.answer }}",
+            "confidence": "={{ $('Parse Response').item.json.confidence }}",
+            "table_id": "={{ $('Parse Response').item.json.table_id }}",
+            "called_waiter": "={{ $('Parse Response').item.json.call_waiter }}",
+            "timestamp": "={{ $('Parse Response').item.json.timestamp }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "session_id",
+              "displayName": "session_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "question",
+              "displayName": "question",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "answer",
+              "displayName": "answer",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "table_id",
+              "displayName": "table_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "called_waiter",
+              "displayName": "called_waiter",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1248,
+        48
+      ],
+      "id": "1d464514-b5c7-468c-9091-cfc1df555203",
+      "name": "Append row in sheet"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Get Menu Items",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get Daily Notes",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Get FAQs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Menu Items": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Daily Notes": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Get FAQs": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 2
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Response": {
+      "main": [
+        [
+          {
+            "node": "Save to Chat Logs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Chat Logs": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse Response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

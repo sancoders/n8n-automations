@@ -1,0 +1,761 @@
+{
+  "name": "Job Search Automation - MVP",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 12
+            }
+          ]
+        }
+      },
+      "id": "node-001",
+      "name": "Every 12 Hours",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -16,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "url": "https://jsearch.p.rapidapi.com/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "AI automation developer remote"
+            },
+            {
+              "name": "num_pages",
+              "value": "1"
+            },
+            {
+              "name": "date_posted",
+              "value": "week"
+            },
+            {
+              "name": "remote_jobs_only",
+              "value": "true"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "jsearch.p.rapidapi.com"
+            },
+            {
+              "name": "x-rapidapi-key",
+              "value": "REDACTED_RAPIDAPI_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-002",
+      "name": "Fetch AI Automation Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const keywords = [\n  'automation', 'n8n', 'ai agent', 'workflow', 'integration',\n  'llm', 'make.com', 'zapier', 'no-code', 'low-code',\n  'artificial intelligence', 'openai', 'langchain', 'chatbot',\n  'api', 'backend', 'fullstack', 'next.js', 'react', 'typescript',\n  'python', 'node.js', 'airtable', 'supabase', 'automatización',\n  'automatizacion', 'desarrollador', 'inteligencia artificial'\n];\nconst negKeywords = [\n  'senior', 'lead', 'principal', 'staff engineer',\n  '5+ years', '7+ years', '8+ years', '10+ years', '6+ years'\n];\n\nconst cutoff = Date.now() - (7 * 24 * 60 * 60 * 1000);\nconst seen = new Set();\nconst normalized = [];\n\nconst allJobs = [];\nfor (const item of $input.all()) {\n  const body = item.json;\n  if (Array.isArray(body.data)) allJobs.push(...body.data);\n  else if (body.job_id) allJobs.push(body);\n}\n\nconst isLinkedIn = (job) => {\n  const pub = (job.job_publisher || '').toLowerCase();\n  const url = (job.job_apply_link || '').toLowerCase();\n  const options = (job.apply_options || []).map(o => (o.publisher || '').toLowerCase());\n  return pub.includes('linkedin') || url.includes('linkedin.com') || options.some(p => p.includes('linkedin'));\n};\n\nfor (const job of allJobs) {\n  if (!job.job_title || !job.employer_name) continue;\n  if (!isLinkedIn(job)) continue;\n\n  const postedMs = job.job_posted_at_timestamp\n    ? job.job_posted_at_timestamp * 1000\n    : new Date(job.job_posted_at_datetime_utc || Date.now()).getTime();\n  if (postedMs < cutoff) continue;\n  if (job.job_is_remote === false) continue;\n\n  const titleLower = (job.job_title || '').toLowerCase();\n  const descLower = (job.job_description || '').toLowerCase();\n  const fullText = titleLower + ' ' + descLower;\n\n  if (!keywords.some(kw => fullText.includes(kw))) continue;\n  if (negKeywords.some(kw => fullText.includes(kw))) continue;\n\n  if (seen.has(job.job_id)) continue;\n  seen.add(job.job_id);\n\n  const locationStr = [job.job_city, job.job_state, job.job_country].filter(Boolean).join(', ');\n  const countryLower = (job.job_country || '').toLowerCase();\n  const isSpain = countryLower === 'es' || countryLower === 'spain'\n    || locationStr.toLowerCase().includes('spain')\n    || locationStr.toLowerCase().includes('españa');\n\n  const salary = job.job_min_salary && job.job_max_salary\n    ? (job.job_salary_currency || '') + ' ' + job.job_min_salary + '-' + job.job_max_salary + ' ' + (job.job_salary_period || '')\n    : 'not_specified';\n\n  // Prefer LinkedIn apply link over Google fallback\n  const linkedinOpt = (job.apply_options || []).find(o => (o.publisher || '').toLowerCase().includes('linkedin'));\n  const url = (linkedinOpt && linkedinOpt.apply_link) || job.job_apply_link || job.job_google_link || '';\n\n  normalized.push({ json: {\n    source: 'linkedin',\n    external_id: job.job_id,\n    title: job.job_title,\n    company: job.employer_name,\n    location: locationStr || 'Remote',\n    remote_type: 'full_remote',\n    posted_date: job.job_posted_at_datetime_utc || new Date(postedMs).toISOString(),\n    url: url,\n    description: (job.job_description || '').substring(0, 2000),\n    salary_range: salary,\n    is_spain: isSpain,\n  }});\n}\n\nnormalized.sort((a, b) => (b.json.is_spain ? 1 : 0) - (a.json.is_spain ? 1 : 0));\nreturn normalized;"
+      },
+      "id": "node-003",
+      "name": "Normalize & Filter Jobs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        656,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $input.item.json;\n\nconst systemPrompt = `You are a job fit analyzer. Score how well this job matches the candidate.\n\n<candidate_profile>\nEl perfil del candidato NO va hardcodeado aca. Se carga en tiempo de ejecucion\ndesde la variable de entorno CANDIDATE_PROFILE de n8n (o desde una tabla de\nconfiguracion), para que el repo pueda ser publico sin exponer datos personales\nni la estrategia salarial de nadie.\n\nFormato esperado, como texto plano:\n  Name / Role / Location / Experience / Education\n  Core skills: lista\n  Preferences: modalidad, timezone, rango salarial, seniority buscado\n  Red flags: condiciones que bajan el score automaticamente\n\n{{ $env.CANDIDATE_PROFILE }}\n</candidate_profile>\n\nRespond ONLY with valid JSON, no extra text:\n{\n  \"score\": <0-100 integer>,\n  \"verdict\": \"<strong_match|good_match|weak_match|not_fit>\",\n  \"top_reasons\": [\"<reason 1>\", \"<reason 2>\", \"<reason 3>\"],\n  \"red_flags\": [\"<concern>\"],\n  \"seniority_match\": \"<junior|mid|senior|mismatch>\",\n  \"estimated_salary_range\": \"<range if mentioned, otherwise not_specified>\",\n  \"cover_letter_hook\": \"<1-2 sentences for strong cover letter opening>\",\n  \"recommendation\": \"<apply_immediately|apply_if_time|skip>\"\n}\n\nScoring guide: 90-100=perfect match, 75-89=strong match, 60-74=moderate, 40-59=weak, 0-39=not fit. Be strict - only truly relevant jobs should score 75+.`;\n\nconst requestBody = {\n  model: 'gpt-4o-mini',\n  temperature: 0.3,\n  response_format: { type: 'json_object' },\n  messages: [\n    { role: 'system', content: systemPrompt },\n    {\n      role: 'user',\n      content: 'Job Title: ' + job.title + '\\nCompany: ' + job.company + '\\nLocation: ' + job.location + '\\nSalary: ' + job.salary_range + '\\n\\nJob Description:\\n' + (job.description || '').substring(0, 3000)\n    }\n  ]\n};\n\nreturn {\n  json: {\n    ...job,\n    _ai_body: JSON.stringify(requestBody)\n  }\n};"
+      },
+      "id": "node-004",
+      "name": "Build AI Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ $json._ai_body }}",
+        "options": {}
+      },
+      "id": "node-005",
+      "name": "Score with OpenAI",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1104,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const originalJob = $('Build AI Request').item.json;\nconst aiResponse = $input.item.json;\n\nlet scoring;\ntry {\n  const content = aiResponse.choices[0].message.content;\n  scoring = JSON.parse(content);\n} catch(e) {\n  scoring = {\n    score: 0,\n    verdict: 'error',\n    top_reasons: ['Failed to parse AI response: ' + e.message],\n    red_flags: [],\n    seniority_match: 'unknown',\n    estimated_salary_range: 'not_specified',\n    cover_letter_hook: '',\n    recommendation: 'skip'\n  };\n}\n\nscoring.score = Number(scoring.score) || 0;\nif (!Array.isArray(scoring.top_reasons)) scoring.top_reasons = [];\nif (!Array.isArray(scoring.red_flags)) scoring.red_flags = [];\n\nconst jobData = Object.assign({}, originalJob);\ndelete jobData._ai_body;\n\nreturn { json: Object.assign({}, jobData, scoring) };"
+      },
+      "id": "node-006",
+      "name": "Parse AI Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1328,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "cond-score",
+              "leftValue": "={{ $json.score }}",
+              "rightValue": 50,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "node-008",
+      "name": "Score >= 50?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1776,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const job = $input.item.json;\nconst esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\n\nconst reasons = (job.top_reasons || []).slice(0, 3).map((r, i) => (i + 1) + '. ' + esc(r)).join('\\n');\nconst flags = (job.red_flags || []).length > 0\n  ? (job.red_flags || []).map(f => '• ' + esc(f)).join('\\n')\n  : '• Ninguno';\nconst verdictEmoji = { strong_match: '🔥', good_match: '✅', weak_match: '⚠️', not_fit: '❌' }[job.verdict] || '🎯';\nconst spainBadge = job.is_spain ? ' 🇪🇸' : '';\nconst salaryText = job.salary_range && job.salary_range !== 'not_specified' ? esc(job.salary_range) : 'No especificado';\n\nconst message = verdictEmoji + ' <b>Nuevo Match (' + job.score + '/100)' + spainBadge + '</b>\\n\\n' +\n  '📌 <b>' + esc(job.title) + '</b>\\n' +\n  '🏢 ' + esc(job.company) + '\\n' +\n  '📍 ' + esc(job.location) + '\\n' +\n  '💰 ' + salaryText + '\\n\\n' +\n  '✅ <b>Por qué matcheás:</b>\\n' + reasons + '\\n\\n' +\n  '⚠️ <b>Red flags:</b>\\n' + flags + '\\n\\n' +\n  '🎬 <b>Hook:</b>\\n' + esc(job.cover_letter_hook || '') + '\\n\\n' +\n  '🔗 <a href=\"' + esc(job.url) + '\">Aplicar</a>\\n' +\n  '📊 ' + esc(job.source) + ' | ' + esc(job.recommendation);\n\nreturn { json: Object.assign({}, job, { telegram_message: message }) };"
+      },
+      "id": "node-009",
+      "name": "Format Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2000,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-010",
+      "name": "Send Telegram Notification",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2224,
+        240
+      ],
+      "webhookId": "9a5baa6b-40a8-4bdb-997e-ae5cac452631"
+    },
+    {
+      "parameters": {
+        "path": "job-search-run",
+        "options": {}
+      },
+      "id": "node-011",
+      "name": "Manual Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -16,
+        480
+      ],
+      "webhookId": "job-search-run-1776551921581"
+    },
+    {
+      "parameters": {},
+      "id": "node-012",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "const err = $input.item.json;\nconst esc = (s) => String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst wfId = (err.workflow && err.workflow.id) || '';\nconst exId = (err.execution && err.execution.id) || '';\nconst execUrl = 'https://YOUR_N8N_INSTANCE/workflow/' + wfId + '/executions/' + exId;\nconst node = (err.execution && err.execution.lastNodeExecuted) || 'desconocido';\nconst errMsg = (err.execution && err.execution.error && err.execution.error.message) || 'sin detalle';\nconst msg = '🚨 <b>Error en Job Search</b>\\n\\n' +\n  '❌ Nodo: ' + esc(node) + '\\n' +\n  '💬 ' + esc(String(errMsg).substring(0, 200)) + '\\n\\n' +\n  '🔗 <a href=\"' + execUrl + '\">Ver</a>';\nreturn { json: { telegram_message: msg } };"
+      },
+      "id": "node-013",
+      "name": "Format Error Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        208,
+        704
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.telegram_message }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true,
+          "parse_mode": "HTML"
+        }
+      },
+      "id": "node-014",
+      "name": "Send Error Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        432,
+        704
+      ],
+      "webhookId": "b6014841-a14f-4e5f-9962-49761a28fd6e"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "📭 *Job Search:* No se encontraron jobs con score ≥ 75 en esta corrida.",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "node-015",
+      "name": "No Matches Today",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2000,
+        432
+      ],
+      "webhookId": "401ff14c-2578-44c9-9211-f9982cc16727"
+    },
+    {
+      "parameters": {
+        "url": "https://jsearch.p.rapidapi.com/search",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "query",
+              "value": "automation developer Spain remote"
+            },
+            {
+              "name": "num_pages",
+              "value": "1"
+            },
+            {
+              "name": "date_posted",
+              "value": "week"
+            },
+            {
+              "name": "country",
+              "value": "es"
+            }
+          ]
+        },
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-rapidapi-host",
+              "value": "jsearch.p.rapidapi.com"
+            },
+            {
+              "name": "x-rapidapi-key",
+              "value": "REDACTED_RAPIDAPI_KEY"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "node-019",
+      "name": "Fetch n8n Workflow Jobs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        208,
+        432
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "node-020",
+      "name": "Merge Results",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        432,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "upsert",
+        "schema": {
+          "__rl": true,
+          "mode": "list",
+          "value": "public"
+        },
+        "table": {
+          "__rl": true,
+          "value": "job_applications",
+          "mode": "list",
+          "cachedResultName": "job_applications"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "source": "={{ $json.source }}",
+            "external_id": "={{ $json.external_id }}",
+            "title": "={{ $json.title }}",
+            "company": "={{ $json.company }}",
+            "location": "={{ $json.location }}",
+            "remote_type": "={{ $json.remote_type }}",
+            "posted_date": "={{ $json.posted_date }}",
+            "url": "={{ $json.url }}",
+            "description": "={{ $json.description }}",
+            "salary_range": "={{ $json.salary_range }}",
+            "score": "={{ $json.score }}",
+            "verdict": "={{ $json.verdict }}",
+            "top_reasons": "={{ $json.top_reasons }}",
+            "red_flags": "={{ $json.red_flags }}",
+            "seniority_match": "={{ $json.seniority_match }}",
+            "cover_letter_hook": "={{ $json.cover_letter_hook }}",
+            "recommendation": "={{ $json.recommendation }}",
+            "status": "new"
+          },
+          "matchingColumns": [
+            "external_id"
+          ],
+          "schema": [
+            {
+              "id": "id",
+              "displayName": "id",
+              "required": false,
+              "defaultMatch": true,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "created_at",
+              "displayName": "created_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "source",
+              "displayName": "source",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "external_id",
+              "displayName": "external_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "title",
+              "displayName": "title",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "company",
+              "displayName": "company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "location",
+              "displayName": "location",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "remote_type",
+              "displayName": "remote_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "posted_date",
+              "displayName": "posted_date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "dateTime",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "url",
+              "displayName": "url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "description",
+              "displayName": "description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "salary_range",
+              "displayName": "salary_range",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "score",
+              "displayName": "score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "verdict",
+              "displayName": "verdict",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "top_reasons",
+              "displayName": "top_reasons",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "red_flags",
+              "displayName": "red_flags",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "object",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "seniority_match",
+              "displayName": "seniority_match",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "cover_letter_hook",
+              "displayName": "cover_letter_hook",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "recommendation",
+              "displayName": "recommendation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1552,
+        336
+      ],
+      "id": "ddcd9efb-9fb2-4777-9f25-b27da4797e95",
+      "name": "Insert or update rows in a table",
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Normalize & Filter Jobs": {
+      "main": [
+        [
+          {
+            "node": "Build AI Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build AI Request": {
+      "main": [
+        [
+          {
+            "node": "Score with OpenAI",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score with OpenAI": {
+      "main": [
+        [
+          {
+            "node": "Parse AI Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse AI Score": {
+      "main": [
+        [
+          {
+            "node": "Score >= 50?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Insert or update rows in a table",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Send Telegram Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Manual Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Fetch AI Automation Jobs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch n8n Workflow Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Format Error Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Error Message": {
+      "main": [
+        [
+          {
+            "node": "Send Error Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score >= 50?": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Matches Today",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Every 12 Hours": {
+      "main": [
+        [
+          {
+            "node": "Fetch AI Automation Jobs",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch n8n Workflow Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch AI Automation Jobs": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch n8n Workflow Jobs": {
+      "main": [
+        [
+          {
+            "node": "Merge Results",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Merge Results": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Filter Jobs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "binaryMode": "separate"
+  }
+}

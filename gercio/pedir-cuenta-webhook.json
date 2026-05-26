@@ -1,0 +1,244 @@
+{
+  "name": "Pedir Cuenta Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "request-bill",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "4f0167af-ddeb-4a81-84e0-6c9a1305d6ed",
+      "name": "Webhook Request Bill",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -400,
+        112
+      ],
+      "webhookId": "bill-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Procesar pedido de cuenta\nconst input = $input.first().json.body;\n\nconst now = new Date();\nconst argTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));\nconst dateStr = argTime.toLocaleDateString('es-AR');\nconst timeStr = argTime.toLocaleTimeString('es-AR', { \n  hour: '2-digit', \n  minute: '2-digit',\n  hour12: false \n});\nconst readableTimestamp = `${dateStr} ${timeStr}`;\n\nreturn [{\n  json: {\n    table_id: input.table_id,\n    session_id: input.session_id || 'unknown',\n    reason: 'cuenta',\n    reason_text: '💳 Pedir la cuenta',\n    status: 'Pendiente',\n    timestamp: readableTimestamp\n  }\n}];"
+      },
+      "id": "a8300e7f-bd9d-4c93-9f2e-9b3087534cef",
+      "name": "Process Bill Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -208,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "waiter_calls",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "table_id",
+              "fieldValue": "={{ $json.table_id }}"
+            },
+            {
+              "fieldId": "session_id",
+              "fieldValue": "={{ $json.session_id }}"
+            },
+            {
+              "fieldId": "reason",
+              "fieldValue": "={{ $json.reason }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "id": "b3444f4f-9574-49dc-b9d3-cdee2d098d83",
+      "name": "Save to Supabase",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -16,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Reporting/Dashboard",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 949503467,
+          "mode": "list",
+          "cachedResultName": "Waiter_Calls_Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=949503467"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "table_id": "={{ $('Process Bill Request').item.json.table_id }}",
+            "reason": "={{ $('Process Bill Request').item.json.reason_text }}",
+            "timestamp": "={{ $('Process Bill Request').item.json.timestamp }}",
+            "status": "={{ $('Process Bill Request').item.json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "table_id",
+              "displayName": "table_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "1e002fe0-04fe-4d78-a5b1-8e40c2f4c437",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        176,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID_AQUI",
+        "text": "=💳 *PEDIR LA CUENTA*\n\n*Mesa:* {{ $('Process Bill Request').first().json.table_id }}\n\n⏱️ {{ $('Process Bill Request').first().json.timestamp }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "8b95f710-0697-428d-9cc5-a687a036c65d",
+      "name": "Send to Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        384,
+        112
+      ],
+      "webhookId": "d3b67efe-6b33-4df6-9b96-72a982c6f81d"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"notified\",\n  \"message\": \"El mozo llevará la cuenta a tu mesa enseguida\"\n}",
+        "options": {}
+      },
+      "id": "9b1380cc-314f-4b5c-aaf4-a886f8d80442",
+      "name": "Respond to Framer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        608,
+        112
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Request Bill": {
+      "main": [
+        [
+          {
+            "node": "Process Bill Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Bill Request": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Send to Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send to Telegram": {
+      "main": [
+        [
+          {
+            "node": "Respond to Framer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}

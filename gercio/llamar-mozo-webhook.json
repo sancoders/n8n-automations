@@ -1,0 +1,271 @@
+{
+  "name": "Llamar Mozo Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "call-waiter",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "9d99fb05-7c10-4eaf-8fc8-b21bfa7d01a4",
+      "name": "Webhook Call Waiter",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        32,
+        -256
+      ],
+      "webhookId": "waiter-webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Procesar llamada al mozo\nconst input = $input.first().json.body;\n\nconst now = new Date();\nconst argTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires' }));\nconst dateStr = argTime.toLocaleDateString('es-AR');\nconst timeStr = argTime.toLocaleTimeString('es-AR', { \n  hour: '2-digit', \n  minute: '2-digit',\n  hour12: false \n});\nconst readableTimestamp = `${dateStr} ${timeStr}`;\n\n// Normalizar table_id (acepta table_id o tableNumber)\nconst tableId = input.table_id || input.tableNumber || 'unknown';\n\n// Mapear razones a texto legible\nconst reasonMap = {\n  'water': '💧 Pedir agua',\n  'bread': '🍞 Pedir pan',\n  'question': '❓ Hacer una consulta',\n  'clean': '🧹 Limpiar la mesa',\n  'bill': '💸 Pedir la cuenta',\n  'cash-payment': '💵 Pago en efectivo',\n  'other': '📌 Otro motivo'\n};\n\n// Normalizar reason (acepta campo reason o reasonMap)\nconst reason = input.reason || input.reasonMap || 'other';\nconst reasonText = reasonMap[reason] || reason;\nconst fullReason = input.reason_custom ? `${reasonText}: ${input.reason_custom}` : reasonText;\n\nreturn [{\n  json: {\n    table_id: tableId,\n    session_id: input.session_id || 'unknown',\n    reason: reason,\n    reason_custom: input.reason_custom || '',\n    reason_text: fullReason,\n    status: 'pendiente',\n    timestamp: readableTimestamp\n  }\n}];"
+      },
+      "id": "a243bc5a-c840-4ee7-a9b0-67347da4c662",
+      "name": "Process Call",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "tableId": "waiter_calls",
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "table_id",
+              "fieldValue": "={{ $json.table_id }}"
+            },
+            {
+              "fieldId": "session_id",
+              "fieldValue": "={{ $json.session_id }}"
+            },
+            {
+              "fieldId": "reason",
+              "fieldValue": "={{ $json.reason }}"
+            },
+            {
+              "fieldId": "reason_custom",
+              "fieldValue": "={{ $json.reason_custom }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "={{ $json.status }}"
+            }
+          ]
+        }
+      },
+      "id": "d272a895-698d-4bdf-bea5-0ed9a9e4035f",
+      "name": "Save to Supabase",
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        432,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_GOOGLE_SHEET_ID",
+          "mode": "list",
+          "cachedResultName": "Reporting/Dashboard",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 949503467,
+          "mode": "list",
+          "cachedResultName": "Waiter_Calls_Log",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/YOUR_GOOGLE_SHEET_ID/edit#gid=949503467"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $('Process Call').first().json.timestamp }}",
+            "table_id": "={{ $('Process Call').first().json.table_id }}",
+            "reason": "={{ $('Process Call').first().json.reason_text }}",
+            "status": "={{ $('Process Call').first().json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "table_id",
+              "displayName": "table_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reason",
+              "displayName": "reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "7f2a283e-b81e-494d-b940-e29749dac5ce",
+      "name": "Log to Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        624,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Formatear mensaje de Telegram\nconst callData = $('Process Call').first().json;\n\nconst message = `🙋 *LLAMADA AL MOZO*\n\n*Mesa:* ${callData.table_id}\n*Motivo:* ${callData.reason_text}\n\n⏱️ ${callData.timestamp}`;\n\nreturn [{\n  json: {\n    message: message\n  }\n}];"
+      },
+      "id": "46e43ca3-4136-4444-b50a-aeb82bc0c73b",
+      "name": "Format Telegram Message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        816,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\n  \"status\": \"notified\",\n  \"message\": \"El mozo fue notificado y va a tu mesa enseguida\"\n}",
+        "options": {}
+      },
+      "id": "9dae6db5-dcc6-437a-8daf-d713eeaa4830",
+      "name": "Respond to Framer",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1200,
+        -256
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "TU_CHAT_ID_AQUI",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1008,
+        -256
+      ],
+      "id": "efccd427-9d64-4404-b9f6-ff070684186d",
+      "name": "Send a text message",
+      "webhookId": "417d90b4-64eb-44ba-bbe3-cef3de01f8e8"
+    }
+  ],
+  "connections": {
+    "Webhook Call Waiter": {
+      "main": [
+        [
+          {
+            "node": "Process Call",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Call": {
+      "main": [
+        [
+          {
+            "node": "Save to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Log to Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Sheets": {
+      "main": [
+        [
+          {
+            "node": "Format Telegram Message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Telegram Message": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a text message": {
+      "main": [
+        [
+          {
+            "node": "Respond to Framer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false,
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner"
+  }
+}
