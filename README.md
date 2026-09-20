@@ -1,6 +1,6 @@
 # n8n Automations
 
-Production [n8n](https://n8n.io) workflows I've built and run on a self-hosted instance (Hostinger VPS). This repo collects the automations powering **Gercio** (my restaurant-ordering SaaS) plus a personal **job-search** pipeline.
+Production [n8n](https://n8n.io) workflows I've built and run on a self-hosted instance (Contabo VPS behind Coolify, US East for LATAM latency). This repo collects the automations powering **Gercio** (my restaurant-ordering SaaS) plus a personal **job-search** pipeline.
 
 All workflows are exported as JSON and **sanitized** — API keys, tokens, chat IDs and credentials are redacted (`REDACTED_*` / `YOUR_*`). Import any `.json` into your own n8n and wire your own credentials.
 
@@ -25,7 +25,7 @@ End-to-end ordering system: a customer scans a QR, orders from a web app, pays w
 | [`chat-ia-webhook-openai`](gercio/chat-ia-webhook-openai.json) | AI conversational assistant (OpenAI) that answers menu questions and helps order. |
 | [`landing-contact-form`](gercio/landing-contact-form.json) | Handles the marketing landing's contact form. |
 
-**Impact:** order processing went from ~5 min to <30 s; payment reconciliation fully automated; menu updates self-service via Google Sheets.
+**What it removes:** no order is relayed by hand, the Mercado Pago webhook reconciles payments without anyone checking them, and the restaurant owner edits prices in Google Sheets without a developer.
 
 ---
 
